@@ -28,7 +28,7 @@ function hazardDropoffState(d){
   const h=(new Date(d).getTime()-Date.now())/3600000;
   if(!Number.isFinite(h))return 'na';
   if(h<1)return 'late';
-  if(h<=8)return 'warn';
+  if(h<=3)return 'warn';
   return 'good';
 }
 function setMode(m){mode=m;document.getElementById('mobTab').classList.toggle('active',m==='mob');document.getElementById('backupTab').classList.toggle('active',m==='backup');render()}
@@ -50,6 +50,7 @@ function render(){
   loadRivers(id);
   refreshVisibleProductsLive(id);
   refreshVisibleHazardsLive(id);
+  refreshSwanLive(id);
 }
 function officeHtml(o){
   const products=(DATA.productOrder||Object.keys(o.products||{})).filter(k=>!['TAF','NWPS'].includes(k)).map(k=>productCard(o.products?.[k],k)).join('');
@@ -57,16 +58,19 @@ function officeHtml(o){
   const rvf=(o.rvf||[]).map(statusCard).join('');
   const radars=(o.radars||[]).map(radarCard).join('');
   const nwr=(o.nwr||[]).map(nwrCard).join('');
-  return '<div class="office-head"><div><div class="office-id">WFO '+esc(o.id)+'</div><div class="office-name">'+esc(o.name)+'</div></div></div>'+
-    hazardPanel(o)+
+  const swan=DATA?.swan?.[o.id]||null;
+  const right=
     section('Products','Last issuance / update','<div class="grid products">'+products+'</div>')+
     section('TAF Monitor','Cycle-aware status','<div class="grid">'+tafs+'</div>')+
+    section('SWAN Status','NCO NWPS WFO status','<div id="swan-'+esc(o.id)+'">'+swanCard(swan,o.id)+'</div>')+
     section('River Forecast Product Status','LMRFC / SERFC RVF guidance','<div class="grid">'+rvf+'</div>')+
     section('Radar Status','NWS radar status / latency','<div class="grid">'+radars+'</div>')+
-    section('NOAA Weather Radio','Official NWR status + local PNS cross-check','<div class="grid">'+nwr+'</div>')+
+    section('NOAA Weather Radio','Official NWR status + local PNS cross-check','<div class="grid">'+nwr+'</div>');
+  return '<div class="office-head"><div><div class="office-id">WFO '+esc(o.id)+'</div><div class="office-name">'+esc(o.name)+'</div></div></div>'+
+    '<div class="dashboard-grid"><div class="dashboard-left">'+hazardPanel(o)+'</div><div class="dashboard-right">'+right+'</div></div>'+
     '<div id="rivers-'+esc(o.id)+'">'+section('Rivers','NWPS current stage + RVF forecast stage','<div class="loading">Loading rivers…</div>')+'</div>';
 }
-function section(a,b,body){return '<section class="panel"><div class="section-title"><span>'+a+'</span><span class="muted">'+b+'</span></div>'+body+'</section>'}
+function section(a,b,body){return '<section class="panel"><div class="section-title"><span>'+a+'</span>'+(b?'<span class="muted">'+b+'</span>':'')+'</div>'+body+'</section>'}
 function productCard(p,key){
   if(!p)return '<div class="card na"><div><div class="name">'+esc(key)+'</div><div class="small">No data</div></div></div>';
   const state=productAgeState(p.issuedAt);
@@ -138,14 +142,14 @@ function nwrCard(r){
 }
 function hazardPanel(o){
   const list=o.hazards||[];
-  if(o.hazardMeta && o.hazardMeta.ok===false)return section('Long-Fused Hazards','NPW / FAA / MWW / WSW / CFW / RFW / TCV','<div class="loading">Hazard status unavailable.</div>');
-  if(!list.length)return section('Long-Fused Hazards','NPW / FAA / MWW / WSW / CFW / RFW / TCV','<div id="hazards-live"><div class="clear">● No active long-fused hazards</div></div>');
+  if(o.hazardMeta && o.hazardMeta.ok===false)return section('Long-Fused Hazards','', '<div class="loading">Hazard status unavailable.</div>');
+  if(!list.length)return section('Long-Fused Hazards','', '<div id="hazards-live"><div class="clear">● No active long-fused hazards</div></div>');
   const cards=list.map(h=>{
     const code=h.displayProduct||h.product||'';
     const state=hazardDropoffState(h.expiresAt);
-    return '<div class="card hazard '+esc(state)+'" onclick="openUrl(\''+esc(h.sourceUrl||'')+'\')"><div class="hazard-head"><div class="name">'+esc(h.event||h.headline||code)+'</div><span class="pill">'+esc(code+(h.action?' · '+h.action:''))+'</span></div><div class="hazard-time">Expires '+esc(fmtZ(h.expiresAt))+' · '+esc(until(h.expiresAt))+'</div><div class="status-time">Updated '+esc(fmtZ(h.updatedAt))+(h.endsAt?' · Hazard valid until '+esc(fmtZ(h.endsAt)):'')+'</div><div class="small">'+esc(h.areaDesc||'')+'</div></div>';
+    return '<div class="card hazard '+esc(state)+'" onclick="openUrl(\''+esc(h.sourceUrl||'')+'\')"><div class="hazard-head"><div class="name">'+esc(h.event||h.headline||code)+'</div><span class="pill">'+esc(code+(h.action?' · '+h.action:''))+'</span></div><div class="hazard-time">Expires '+esc(fmtZ(h.expiresAt))+' · '+esc(until(h.expiresAt))+'</div><div class="status-time">Updated '+esc(fmtZ(h.updatedAt))+(h.endsAt?' · Hazard valid until '+esc(fmtZ(h.endsAt)):'')+'</div></div>';
   }).join('');
-  return section('Long-Fused Hazards · '+list.length,'NPW / FAA / MWW / WSW / CFW / RFW / TCV','<div class="hazards" id="hazards-live">'+cards+'</div>');
+  return section('Long-Fused Hazards · '+list.length,'','<div class="hazards" id="hazards-live">'+cards+'</div>');
 }
 function arr(v){return Array.isArray(v)?v:(v==null?[]:[v])}
 function parseVtecEnd(v){
@@ -217,7 +221,7 @@ function hazardCardsHtml(list){
   return list.map(h=>{
     const code=h.displayProduct||h.product||'';
     const state=hazardDropoffState(h.expiresAt);
-    return '<div class="card hazard '+esc(state)+'" onclick="openUrl(\''+esc(h.sourceUrl||'')+'\')"><div class="hazard-head"><div class="name">'+esc(h.event||h.headline||code)+'</div><span class="pill">'+esc(code+(h.action?' · '+h.action:''))+'</span></div><div class="hazard-time">Expires '+esc(fmtZ(h.expiresAt))+' · '+esc(until(h.expiresAt))+'</div><div class="status-time">Updated '+esc(fmtZ(h.updatedAt))+(h.endsAt?' · Hazard valid until '+esc(fmtZ(h.endsAt)):'')+'</div><div class="small">'+esc(h.areaDesc||'')+'</div></div>';
+    return '<div class="card hazard '+esc(state)+'" onclick="openUrl(\''+esc(h.sourceUrl||'')+'\')"><div class="hazard-head"><div class="name">'+esc(h.event||h.headline||code)+'</div><span class="pill">'+esc(code+(h.action?' · '+h.action:''))+'</span></div><div class="hazard-time">Expires '+esc(fmtZ(h.expiresAt))+' · '+esc(until(h.expiresAt))+'</div><div class="status-time">Updated '+esc(fmtZ(h.updatedAt))+(h.endsAt?' · Hazard valid until '+esc(fmtZ(h.endsAt)):'')+'</div></div>';
   }).join('');
 }
 async function refreshVisibleHazardsLive(office){
@@ -230,6 +234,51 @@ async function refreshVisibleHazardsLive(office){
     if(o)o.hazards=list;
     const el=document.getElementById('hazards-live');
     if(el)el.innerHTML=hazardCardsHtml(list);
+  }catch(e){}
+}
+
+function swanCard(s,office){
+  const url='https://www.nco.ncep.noaa.gov/status/nwps/';
+  if(!s)return '<div class="card status na swan-card" onclick="openUrl(\''+url+'\')"><div class="name">SWAN · '+esc(office)+'</div><div class="mini">No status data</div></div>';
+  const state=s.state||'na';
+  const label=s.active?'ACTIVE · DATA BEING SENT':(s.newDataReturned?'NEW DATA RETURNED':(s.status||'Last run'));
+  const times='Start '+esc(s.startZ||'—')+'Z'+(s.endZ?' · End '+esc(s.endZ)+'Z':'');
+  const ageText=s.active?(s.jobRunning?esc(s.jobRunning):'Run in progress'):(s.endAgeMinutes!=null?(s.endAgeMinutes<60?s.endAgeMinutes+'m since return':Math.floor(s.endAgeMinutes/60)+'h '+(s.endAgeMinutes%60)+'m since return'):'');
+  return '<div class="card status '+esc(state)+' swan-card" onclick="openUrl(\''+url+'\')"><div class="name">SWAN · '+esc(office)+'</div><div class="mini">'+esc(label)+'</div><div class="status-time">'+times+'</div>'+(ageText?'<div class="small">'+ageText+'</div>':'')+'</div>';
+}
+function stripTags(s){return String(s||'').replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/\s+/g,' ').trim()}
+function parseSwanHtml(html,office){
+  const rows=String(html||'').match(/<tr\b[\s\S]*?<\/tr>/gi)||[];
+  for(const row of rows){
+    const cells=(row.match(/<t[dh]\b[\s\S]*?<\/t[dh]>/gi)||[]).map(stripTags);
+    for(const row of rows){
+    const cells=(row.match(/<t[dh]\b[\s\S]*?<\/t[dh]>/gi)||[]).map(stripTags);
+    if(cells.length<5||String(cells[0]).toUpperCase()!==office)continue;
+    return swanStatusFromFields(office,cells[1],cells[2],cells[4],cells[5]||'');
+  }
+  return null;
+}
+function recentZulu(hhmm){
+  if(!/^\d{4}$/.test(String(hhmm||'')))return null;
+  const now=new Date(),h=+String(hhmm).slice(0,2),m=+String(hhmm).slice(2),d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate(),h,m));
+  if(d.getTime()>now.getTime()+15*60000)d.setUTCDate(d.getUTCDate()-1);
+  return d;
+}
+function swanStatusFromFields(office,startZ,endZ,status,jobRunning){
+  const st=String(status||'').toUpperCase(), active=st==='ACTIVE'||(!endZ&&!!startZ);
+  const end=recentZulu(endZ), endAge=end?Math.max(0,Math.round((Date.now()-end.getTime())/60000)):null;
+  return {office,startZ:String(startZ||''),endZ:String(endZ||''),status:st,jobRunning:String(jobRunning||''),active,newDataReturned:!active&&endAge!=null&&endAge<180,endAgeMinutes:endAge,state:active?'warn':(!active&&endAge!=null&&endAge<180?'good':(st&&st!=='DONE'?'late':'na'))};
+}
+async function refreshSwanLive(office){
+  try{
+    const r=await fetch('https://www.nco.ncep.noaa.gov/status/nwps/?t='+Date.now(),{cache:'no-store'});
+    if(!r.ok)return;
+    const s=parseSwanHtml(await r.text(),office);
+    if(!s)return;
+    if(!DATA.swan)DATA.swan={};
+    DATA.swan[office]=s;
+    const el=document.getElementById('swan-'+office);
+    if(el)el.innerHTML=swanCard(s,office);
   }catch(e){}
 }
 
@@ -260,3 +309,4 @@ loadData(false);
 setInterval(()=>loadData(false),Number(window.STATUS_BOARD_CONFIG?.REFRESH_MS)||120000);
 setInterval(()=>refreshVisibleProductsLive(currentOffice()),60000);
 setInterval(()=>refreshVisibleHazardsLive(currentOffice()),60000);
+setInterval(()=>refreshSwanLive(currentOffice()),60000);
