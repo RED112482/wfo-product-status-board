@@ -61,14 +61,14 @@ function officeHtml(o){
   const left=
     hazardPanel(o)+
     section('SWAN Status','CRON 0620Z / 1820Z','<div id="swan-'+esc(o.id)+'">'+swanCard(swan,o.id)+'</div>')+
-    section('Radar Status','NWS radar status / latency','<div class="grid">'+radars+'</div>')+
-    section('NOAA Weather Radio','Official NWR status + local PNS cross-check','<div class="grid">'+nwr+'</div>');
+    section('Radar Status','NWS radar status / latency','<div class="grid">'+radars+'</div>');
   const right=
     section('Products','Last issuance / update','<div class="grid products">'+products+'</div>')+
     section('TAF Monitor','Cycle-aware status','<div class="grid">'+tafs+'</div>')+
     section('River Forecast Product Status','LMRFC / SERFC RVF guidance','<div class="grid">'+rvf+'</div>');
   return '<div class="office-head"><div><div class="office-id">WFO '+esc(o.id)+'</div><div class="office-name">'+esc(o.name)+'</div></div></div>'+
     '<div class="dashboard-grid"><div class="dashboard-left">'+left+'</div><div class="dashboard-right">'+right+'</div></div>'+
+    section('NOAA Weather Radio','Official NWR status + local PNS cross-check','<div class="grid nwr-wide">'+nwr+'</div>')+
     '<div id="rivers-'+esc(o.id)+'">'+section('Rivers','NWPS current stage + RVF forecast stage','<div class="loading">Loading rivers…</div>')+'</div>';
 }
 function section(a,b,body){return '<section class="panel"><div class="section-title"><span>'+a+'</span>'+(b?'<span class="muted">'+b+'</span>':'')+'</div>'+body+'</section>'}
@@ -238,6 +238,24 @@ async function refreshVisibleHazardsLive(office){
   }catch(e){}
 }
 
+function stripInlineHtml(v){
+  return String(v??'')
+    .replace(/<br\s*\/?>/gi,' ')
+    .replace(/<[^>]+>/g,'')
+    .replace(/&nbsp;/gi,' ')
+    .replace(/&amp;/gi,'&')
+    .replace(/&lt;/gi,'<')
+    .replace(/&gt;/gi,'>')
+    .replace(/&quot;/gi,'"')
+    .replace(/&#39;/gi,"'")
+    .replace(/\s+/g,' ')
+    .trim();
+}
+function cleanZuluField(v){
+  const s=stripInlineHtml(v);
+  const m=s.match(/(?:^|\D)(\d{4})(?:Z)?(?:\D|$)/);
+  return m?m[1]:s;
+}
 function swanAgeState(s){
   if(!s)return 'na';
   if(s.active)return 'warn';
@@ -253,8 +271,8 @@ function swanCard(s,office){
   const state=swanAgeState(s);
   const icon=s.active?'<span class="swan-pulse" title="SWAN run active"></span>':(s.endAgeMinutes!=null&&s.endAgeMinutes<180?'<span class="swan-check" title="New data returned">✓</span>':'');
   const headline=s.active?'DATA SENT · RUN ACTIVE':(s.endAgeMinutes!=null&&s.endAgeMinutes<180?'NEW DATA RETURNED':'LAST RUN COMPLETE');
-  const sent=s.startZ?esc(s.startZ)+'Z':'—';
-  const returned=s.endZ?esc(s.endZ)+'Z':'—';
+  const sent=s.startZ?esc(cleanZuluField(s.startZ))+'Z':'—';
+  const returned=s.endZ?esc(cleanZuluField(s.endZ))+'Z':'—';
   const ageText=s.active?(s.jobRunning?'Running: '+esc(s.jobRunning):'Run in progress'):(s.endAgeMinutes!=null?(s.endAgeMinutes<60?s.endAgeMinutes+'m since return':Math.floor(s.endAgeMinutes/60)+'h '+(s.endAgeMinutes%60)+'m since return'):'');
   const runUrl=s.runInfoUrl||base;
   return '<div class="card status '+esc(state)+' swan-card" onclick="openUrl(\''+esc(runUrl)+'\')"><div class="swan-title"><div class="name">SWAN · '+esc(office)+'</div>'+icon+'</div><div class="mini">'+esc(headline)+'</div><div class="swan-times"><span><b>Last sent</b> '+sent+'</span><span><b>Last returned</b> '+returned+'</span></div>'+(ageText?'<div class="small">'+ageText+'</div>':'')+'<div class="small swan-cron">CRON 0620Z / 1820Z</div></div>';
