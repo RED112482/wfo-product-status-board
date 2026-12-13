@@ -19,3 +19,6 @@ button,input,select,textarea,table,th,td{font-family:'Poppins',Arial,sans-serif}
 .swan-pulse{width:11px;height:11px;border-radius:50%;background:#ffd34c;box-shadow:0 0 0 0 rgba(255,211,76,.7);animation:swanPulse 1.4s infinite}
 .swan-check{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#c9f7d8;color:#0b5f31;font-weight:800;font-size:13px}
 @keyframes swanPulse{0%{box-shadow:0 0 0 0 rgba(255,211,76,.65)}70%{box-shadow:0 0 0 9px rgba(255,211,76,0)}100%{box-shadow:0 0 0 0 rgba(255,211,76,0)}}
+
+.nwr-wide{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+@media(min-width:1101px){.nwr-wide{grid-auto-flow:column;grid-auto-columns:minmax(150px,1fr);grid-template-columns:none;overflow-x:auto}}
