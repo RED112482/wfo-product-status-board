@@ -161,7 +161,7 @@ function productPageHazard(office,pil,text){
     certainty:'',
     urgency:'',
     vtec:'',
-    state:earliest?(((earliest-now)/3600000)<1?'late':((earliest-now)/3600000)<=8?'warn':'good'):'na',
+    state:earliest?(((earliest-now)/3600000)<1?'late':((earliest-now)/3600000)<=3?'warn':'good'):'na',
     sourceUrl:'https://forecast.weather.gov/product.php?site=NWS&issuedby='+office+'&product='+pil+'&format=CI&version=1&glossary=0'
   };
 }
@@ -197,6 +197,36 @@ function supplementHazardsFromProductPages(board){
   }
 }
 supplementHazardsFromProductPages(dashboard);
+
+function cleanCell(s){
+  return String(s||'').replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/\s+/g,' ').trim();
+}
+function recentZuluIso(hhmm, now=new Date()){
+  if(!/^\d{4}$/.test(String(hhmm||'')))return null;
+  const h=+String(hhmm).slice(0,2),m=+String(hhmm).slice(2);
+  const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate(),h,m,0));
+  if(d.getTime()>now.getTime()+15*60000)d.setUTCDate(d.getUTCDate()-1);
+  return d;
+}
+function swanFromPage(html){
+  const out={}, now=new Date(), rows=String(html||'').match(/<tr\b[\s\S]*?<\/tr>/gi)||[];
+  for(const row of rows){
+    const cells=(row.match(/<t[dh]\b[\s\S]*?<\/t[dh]>/gi)||[]).map(cleanCell);
+    if(cells.length<5)continue;
+    const office=String(cells[0]||'').toUpperCase();
+    if(!['MOB','LIX','TAE','KEY'].includes(office))continue;
+    const startZ=String(cells[1]||''), endZ=String(cells[2]||''), status=String(cells[4]||'').toUpperCase(), jobRunning=String(cells[5]||'');
+    const active=status==='ACTIVE'||(!endZ&&!!startZ);
+    const end=recentZuluIso(endZ,now), endAge=end?Math.max(0,Math.round((now-end)/60000)):null;
+    out[office]={office,startZ,endZ,status,jobRunning,active,newDataReturned:!active&&endAge!=null&&endAge<180,endAgeMinutes:endAge,state:active?'warn':(!active&&endAge!=null&&endAge<180?'good':(status&&status!=='DONE'?'late':'na')),sourceUrl:'https://www.nco.ncep.noaa.gov/status/nwps/'};
+  }
+  return out;
+}
+try{
+  const rr=runBatch([{url:'https://www.nco.ncep.noaa.gov/status/nwps/',headers:{'User-Agent':'WFO-MOB-Product-Status-Board/4.2','Accept':'text/html,*/*'}}])[0];
+  dashboard.swan=(rr&&rr.getResponseCode()>=200&&rr.getResponseCode()<300)?swanFromPage(rr.getContentText()):{};
+}catch(e){dashboard.swan={};}
+
 write('status.json',dashboard);
 for(const office of ['MOB','LIX','TAE','KEY']){
   try{write('rivers-'+office+'.json',context.getRiverData(office,true))}
