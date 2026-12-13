@@ -251,8 +251,6 @@ function parseSwanHtml(html,office){
   const rows=String(html||'').match(/<tr\b[\s\S]*?<\/tr>/gi)||[];
   for(const row of rows){
     const cells=(row.match(/<t[dh]\b[\s\S]*?<\/t[dh]>/gi)||[]).map(stripTags);
-    for(const row of rows){
-    const cells=(row.match(/<t[dh]\b[\s\S]*?<\/t[dh]>/gi)||[]).map(stripTags);
     if(cells.length<5||String(cells[0]).toUpperCase()!==office)continue;
     return swanStatusFromFields(office,cells[1],cells[2],cells[4],cells[5]||'');
   }
