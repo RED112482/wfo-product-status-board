@@ -8,7 +8,14 @@ button,input,select,textarea,table,th,td{font-family:'Poppins',Arial,sans-serif}
 
 .dashboard-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(560px,.88fr);gap:10px;align-items:start}
 .dashboard-left,.dashboard-right{min-width:0}
-.dashboard-left .panel{position:sticky;top:8px}
+
 .dashboard-right .products{grid-template-columns:repeat(3,minmax(0,1fr))}
 .swan-card{min-height:70px}
 @media(max-width:1100px){.dashboard-grid{grid-template-columns:1fr}.dashboard-left .panel{position:static}.hazards{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}}
+
+.swan-title{display:flex;align-items:center;justify-content:center;gap:8px}
+.swan-times{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;margin-top:5px;font-size:12px}
+.swan-cron{opacity:.75}
+.swan-pulse{width:11px;height:11px;border-radius:50%;background:#ffd34c;box-shadow:0 0 0 0 rgba(255,211,76,.7);animation:swanPulse 1.4s infinite}
+.swan-check{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#c9f7d8;color:#0b5f31;font-weight:800;font-size:13px}
+@keyframes swanPulse{0%{box-shadow:0 0 0 0 rgba(255,211,76,.65)}70%{box-shadow:0 0 0 9px rgba(255,211,76,0)}100%{box-shadow:0 0 0 0 rgba(255,211,76,0)}}
