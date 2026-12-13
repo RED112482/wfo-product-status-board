@@ -205,12 +205,30 @@ function recentZuluDate(hhmm, now=new Date()){
   if(d.getTime()>now.getTime()+15*60000)d.setUTCDate(d.getUTCDate()-1);
   return d;
 }
+function cleanNcoField(v){
+  return String(v??'')
+    .replace(/<br\s*\/?>/gi,' ')
+    .replace(/<[^>]+>/g,'')
+    .replace(/&nbsp;/gi,' ')
+    .replace(/&amp;/gi,'&')
+    .replace(/&lt;/gi,'<')
+    .replace(/&gt;/gi,'>')
+    .replace(/&quot;/gi,'"')
+    .replace(/&#39;/gi,"'")
+    .replace(/\s+/g,' ')
+    .trim();
+}
+function cleanNcoZulu(v){
+  const s=cleanNcoField(v);
+  const m=s.match(/(?:^|\D)(\d{4})(?:Z)?(?:\D|$)/);
+  return m?m[1]:s;
+}
 function swanStatusFromJson(rows){
   const out={}, now=new Date();
   for(const row of (Array.isArray(rows)?rows:[])){
     const office=String(row?.wfo||'').toUpperCase();
     if(!['MOB','LIX','TAE','KEY'].includes(office))continue;
-    const startZ=String(row?.tstart||''), endZ=String(row?.tstop||''), status=String(row?.stat||'').toUpperCase(), jobRunning=String(row?.job||'');
+    const startZ=cleanNcoZulu(row?.tstart||''), endZ=cleanNcoZulu(row?.tstop||''), status=cleanNcoField(row?.stat||'').toUpperCase(), jobRunning=cleanNcoField(row?.job||'');
     const active=status==='ACTIVE'||(!endZ&&!!startZ);
     const end=recentZuluDate(endZ,now), endAge=end?Math.max(0,Math.round((now-end)/60000)):null;
     const y=now.getUTCFullYear(),mo=String(now.getUTCMonth()+1).padStart(2,'0'),da=String(now.getUTCDate()).padStart(2,'0');
