@@ -67,7 +67,7 @@ const APP = {
       ],
       radars: [
         { id: 'KHDC', ftm: 'HDC', type: 'WSR-88D' },
-        { id: 'KTMSY', ftm: 'MSY', type: 'TDWR', spg: true, displayNote: 'MSY TDWR' },
+        { id: 'TMSY', ftm: 'MSY', type: 'TDWR', spg: true, displayNote: 'MSY TDWR' },
         { id: 'KDGX', ftm: 'DGX', type: 'WSR-88D' }
       ],
       nwr: [
