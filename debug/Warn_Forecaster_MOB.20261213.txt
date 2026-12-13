@@ -1,6 +1,0 @@
-NWPS run started on Sun Dec 13 04:18:36 UTC 2026
-Starting model run with forecaster winds from GFE
-MOB wind file: 202612130416_WIND.txt
-Run was configured with forecaster settings
-Run settings: RUNLEN=144 WNA=WNAWave NESTS=Yes RTOFS=No WINDS=FORECASTWINDGRIDS WEB=Yes PLOT=Yes USERDELTAC=600 HOTSTART=TRUE WATERLEVELS=ESTOFS MODELCORE=UNSWAN
-Forecast analysis time: 20261213 00Z
