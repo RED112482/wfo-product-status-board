@@ -1,6 +1,6 @@
 {
   "office": "TAE",
-  "generatedAt": "2026-12-13T16:14:56.486Z",
+  "generatedAt": "2026-12-13T16:23:34.435Z",
   "rivers": [
     {
       "id": "CONF1",
@@ -502,8 +502,8 @@
       "rfc": "SERFC",
       "forecastGroup": "Choctawhatchee",
       "state": "good",
-      "observed": 9.24,
-      "observedTime": "2026-12-13T14:45:00.000Z",
+      "observed": 9.26,
+      "observedTime": "2026-12-13T15:45:00.000Z",
       "observedCategory": "normal",
       "forecast": 10.8,
       "forecastTime": null,
@@ -692,8 +692,8 @@
       "rfc": "SERFC",
       "forecastGroup": "Apalachicola",
       "state": "good",
-      "observed": 5.82,
-      "observedTime": "2026-12-13T14:45:00.000Z",
+      "observed": 5.81,
+      "observedTime": "2026-12-13T15:45:00.000Z",
       "observedCategory": "normal",
       "forecast": 8.3,
       "forecastTime": null,
