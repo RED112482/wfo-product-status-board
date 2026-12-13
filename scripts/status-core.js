@@ -24,7 +24,7 @@ const APP = {
   CARD_AGE_WARN_HOURS: 8,
   CARD_AGE_LATE_HOURS: 12,
   // Products use issuance age; long-fused hazards use time remaining until product drop-off.
-  HAZARD_EXPIRY_WARN_MINUTES: 480,
+  HAZARD_EXPIRY_WARN_MINUTES: 180,
   HAZARD_EXPIRY_LATE_MINUTES: 60,
   NWR_PNS_MAX_PRODUCTS: 140,
   NWR_PNS_MAX_AGE_DAYS: 240,
