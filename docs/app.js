@@ -49,6 +49,7 @@ function render(){
   document.getElementById('content').innerHTML=o?officeHtml(o):'<div class="panel loading">No office data.</div>';
   loadRivers(id);
   refreshVisibleProductsLive(id);
+  refreshVisibleHazardsLive(id);
 }
 function officeHtml(o){
   const products=(DATA.productOrder||Object.keys(o.products||{})).filter(k=>!['TAF','NWPS'].includes(k)).map(k=>productCard(o.products?.[k],k)).join('');
@@ -138,14 +139,100 @@ function nwrCard(r){
 function hazardPanel(o){
   const list=o.hazards||[];
   if(o.hazardMeta && o.hazardMeta.ok===false)return section('Long-Fused Hazards','NPW / FAA / MWW / WSW / CFW / RFW / TCV','<div class="loading">Hazard status unavailable.</div>');
-  if(!list.length)return section('Long-Fused Hazards','NPW / FAA / MWW / WSW / CFW / RFW / TCV','<div class="clear">● No active long-fused hazards</div>');
+  if(!list.length)return section('Long-Fused Hazards','NPW / FAA / MWW / WSW / CFW / RFW / TCV','<div id="hazards-live"><div class="clear">● No active long-fused hazards</div></div>');
   const cards=list.map(h=>{
     const code=h.displayProduct||h.product||'';
     const state=hazardDropoffState(h.expiresAt);
     return '<div class="card hazard '+esc(state)+'" onclick="openUrl(\''+esc(h.sourceUrl||'')+'\')"><div class="hazard-head"><div class="name">'+esc(h.event||h.headline||code)+'</div><span class="pill">'+esc(code+(h.action?' · '+h.action:''))+'</span></div><div class="hazard-time">Expires '+esc(fmtZ(h.expiresAt))+' · '+esc(until(h.expiresAt))+'</div><div class="status-time">Updated '+esc(fmtZ(h.updatedAt))+(h.endsAt?' · Hazard valid until '+esc(fmtZ(h.endsAt)):'')+'</div><div class="small">'+esc(h.areaDesc||'')+'</div></div>';
   }).join('');
-  return section('Long-Fused Hazards · '+list.length,'NPW / FAA / MWW / WSW / CFW / RFW / TCV','<div class="hazards">'+cards+'</div>');
+  return section('Long-Fused Hazards · '+list.length,'NPW / FAA / MWW / WSW / CFW / RFW / TCV','<div class="hazards" id="hazards-live">'+cards+'</div>');
 }
+function arr(v){return Array.isArray(v)?v:(v==null?[]:[v])}
+function parseVtecEnd(v){
+  const m=String(v||'').match(/-(\d{6}T\d{4}Z|000000T0000Z)\//i);
+  if(!m||m[1]==='000000T0000Z')return null;
+  const x=m[1].match(/^(\d{2})(\d{2})(\d{2})T(\d{2})(\d{2})Z$/);
+  if(!x)return null;
+  const yy=+x[1], year=yy>=70?1900+yy:2000+yy;
+  const d=new Date(Date.UTC(year,+x[2]-1,+x[3],+x[4],+x[5]));
+  return isNaN(d)?null:d.toISOString();
+}
+function liveHazardFromFeature(feature,office){
+  const p=feature?.properties||{}, params=p.parameters||{};
+  const awips=arr(params.AWIPSidentifier||params.AWIPSIdentifier||params.awipsidentifier).map(x=>String(x||'').toUpperCase());
+  const ident=awips.find(x=>/^[A-Z]{3}[A-Z0-9]{3}$/.test(x)&&x.slice(3)===office);
+  if(!ident)return null;
+  const pil=ident.slice(0,3);
+  if(!['NPW','FFA','MWW','WSW','CFW','RFW','TCV'].includes(pil))return null;
+  const event=String(p.event||'');
+  if(/Tornado Warning|Severe Thunderstorm Warning|Flash Flood Warning|Special Marine Warning|Snow Squall Warning|Dust Storm Warning/i.test(event))return null;
+  const vtecs=arr(params.VTEC||params.vtec);
+  const vtec=String(vtecs[0]||'');
+  const vm=vtec.match(/\/O\.([A-Z]{3})\./i);
+  const action=vm?vm[1].toUpperCase():'';
+  if(['CAN','EXP'].includes(action))return null;
+  const expires=p.expires||p.ends||null;
+  if(expires && new Date(expires).getTime()<=Date.now())return null;
+  return {
+    office,product:pil,displayProduct:pil==='FFA'?'FAA':pil,
+    event:pil==='CFW'?'Coastal Hazard Message':(event||pil),
+    headline:String(p.headline||event||pil),
+    action,
+    updatedAt:p.sent||p.effective||p.onset||null,
+    expiresAt:expires,
+    endsAt:parseVtecEnd(vtec)||(p.ends||p.expires||null),
+    areaDesc:String(p.areaDesc||''),
+    vtec,
+    sourceUrl:'https://forecast.weather.gov/product.php?site=NWS&issuedby='+office+'&product='+pil+'&format=CI&version=1&glossary=0'
+  };
+}
+function mergeLiveHazards(features,office){
+  const found=[];
+  for(const f of features||[]){
+    const h=liveHazardFromFeature(f,office);
+    if(h)found.push(h);
+  }
+  const grouped=new Map();
+  for(const h of found){
+    let key;
+    if(h.product==='CFW') key='CFW';
+    else{
+      const track=(h.vtec.match(/\.([A-Z]{2})\.([WAYS])\.(\d{4})\./i)||[]).slice(1).join('.');
+      key=[h.product,track||h.event,h.endsAt||'',h.areaDesc||''].join('|');
+    }
+    const old=grouped.get(key);
+    if(!old||new Date(h.updatedAt||0)>new Date(old.updatedAt||0)) grouped.set(key,h);
+    else if(old&&h.product==='CFW'){
+      const ex=[old.expiresAt,h.expiresAt].filter(Boolean).sort((a,b)=>new Date(a)-new Date(b));
+      if(ex.length)old.expiresAt=ex[0];
+      const en=[old.endsAt,h.endsAt].filter(Boolean).sort((a,b)=>new Date(b)-new Date(a));
+      if(en.length)old.endsAt=en[0];
+      if(h.areaDesc&&!old.areaDesc.includes(h.areaDesc))old.areaDesc=[old.areaDesc,h.areaDesc].filter(Boolean).join('; ');
+    }
+  }
+  return [...grouped.values()].sort((a,b)=>new Date(a.expiresAt||0)-new Date(b.expiresAt||0));
+}
+function hazardCardsHtml(list){
+  if(!list.length)return '<div class="clear">● No active long-fused hazards</div>';
+  return list.map(h=>{
+    const code=h.displayProduct||h.product||'';
+    const state=hazardDropoffState(h.expiresAt);
+    return '<div class="card hazard '+esc(state)+'" onclick="openUrl(\''+esc(h.sourceUrl||'')+'\')"><div class="hazard-head"><div class="name">'+esc(h.event||h.headline||code)+'</div><span class="pill">'+esc(code+(h.action?' · '+h.action:''))+'</span></div><div class="hazard-time">Expires '+esc(fmtZ(h.expiresAt))+' · '+esc(until(h.expiresAt))+'</div><div class="status-time">Updated '+esc(fmtZ(h.updatedAt))+(h.endsAt?' · Hazard valid until '+esc(fmtZ(h.endsAt)):'')+'</div><div class="small">'+esc(h.areaDesc||'')+'</div></div>';
+  }).join('');
+}
+async function refreshVisibleHazardsLive(office){
+  try{
+    const r=await fetch('https://api.weather.gov/alerts/active?status=actual',{cache:'no-store',headers:{'Accept':'application/geo+json, application/json'}});
+    if(!r.ok)return;
+    const j=await r.json();
+    const list=mergeLiveHazards(j.features||[],office);
+    const o=DATA?.offices?.[office];
+    if(o)o.hazards=list;
+    const el=document.getElementById('hazards-live');
+    if(el)el.innerHTML=hazardCardsHtml(list);
+  }catch(e){}
+}
+
 function loadRivers(id){
   if(riverCache[id]){drawRivers(id,riverCache[id]);return}
   jsonp('rivers',{office:id}).then(d=>{riverCache[id]=d;drawRivers(id,d)}).catch(e=>{const el=document.getElementById('rivers-'+id);if(el)el.innerHTML=section('Rivers','Load failed','<div class="loading">'+esc(e.message)+'</div>')});
@@ -172,3 +259,4 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 loadData(false);
 setInterval(()=>loadData(false),Number(window.STATUS_BOARD_CONFIG?.REFRESH_MS)||120000);
 setInterval(()=>refreshVisibleProductsLive(currentOffice()),60000);
+setInterval(()=>refreshVisibleHazardsLive(currentOffice()),60000);
