@@ -198,33 +198,37 @@ function supplementHazardsFromProductPages(board){
 }
 supplementHazardsFromProductPages(dashboard);
 
-function cleanCell(s){
-  return String(s||'').replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/\s+/g,' ').trim();
-}
-function recentZuluIso(hhmm, now=new Date()){
+function recentZuluDate(hhmm, now=new Date()){
   if(!/^\d{4}$/.test(String(hhmm||'')))return null;
   const h=+String(hhmm).slice(0,2),m=+String(hhmm).slice(2);
   const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate(),h,m,0));
   if(d.getTime()>now.getTime()+15*60000)d.setUTCDate(d.getUTCDate()-1);
   return d;
 }
-function swanFromPage(html){
-  const out={}, now=new Date(), rows=String(html||'').match(/<tr\b[\s\S]*?<\/tr>/gi)||[];
-  for(const row of rows){
-    const cells=(row.match(/<t[dh]\b[\s\S]*?<\/t[dh]>/gi)||[]).map(cleanCell);
-    if(cells.length<5)continue;
-    const office=String(cells[0]||'').toUpperCase();
+function swanStatusFromJson(rows){
+  const out={}, now=new Date();
+  for(const row of (Array.isArray(rows)?rows:[])){
+    const office=String(row?.wfo||'').toUpperCase();
     if(!['MOB','LIX','TAE','KEY'].includes(office))continue;
-    const startZ=String(cells[1]||''), endZ=String(cells[2]||''), status=String(cells[4]||'').toUpperCase(), jobRunning=String(cells[5]||'');
+    const startZ=String(row?.tstart||''), endZ=String(row?.tstop||''), status=String(row?.stat||'').toUpperCase(), jobRunning=String(row?.job||'');
     const active=status==='ACTIVE'||(!endZ&&!!startZ);
-    const end=recentZuluIso(endZ,now), endAge=end?Math.max(0,Math.round((now-end)/60000)):null;
-    out[office]={office,startZ,endZ,status,jobRunning,active,newDataReturned:!active&&endAge!=null&&endAge<180,endAgeMinutes:endAge,state:active?'warn':(!active&&endAge!=null&&endAge<180?'good':(status&&status!=='DONE'?'late':'na')),sourceUrl:'https://www.nco.ncep.noaa.gov/status/nwps/'};
+    const end=recentZuluDate(endZ,now), endAge=end?Math.max(0,Math.round((now-end)/60000)):null;
+    const y=now.getUTCFullYear(),mo=String(now.getUTCMonth()+1).padStart(2,'0'),da=String(now.getUTCDate()).padStart(2,'0');
+    out[office]={
+      office,startZ,endZ,status,jobRunning,active,
+      newDataReturned:!active&&endAge!=null&&endAge<180,
+      endAgeMinutes:endAge,
+      sourceUrl:'https://www.nco.ncep.noaa.gov/status/nwps/',
+      runInfoUrl:'https://www.nco.ncep.noaa.gov/pmb/spa/nwps/warnings/Warn_Forecaster_'+office+'.'+y+mo+da+'.txt'
+    };
   }
   return out;
 }
 try{
-  const rr=runBatch([{url:'https://www.nco.ncep.noaa.gov/status/nwps/',headers:{'User-Agent':'WFO-MOB-Product-Status-Board/4.2','Accept':'text/html,*/*'}}])[0];
-  dashboard.swan=(rr&&rr.getResponseCode()>=200&&rr.getResponseCode()<300)?swanFromPage(rr.getContentText()):{};
+  const rr=runBatch([{url:'https://www.nco.ncep.noaa.gov/pmb/spa/nwps/status_file.txt',headers:{'User-Agent':'WFO-MOB-Product-Status-Board/4.3','Accept':'application/json,text/plain,*/*'}}])[0];
+  if(rr&&rr.getResponseCode()>=200&&rr.getResponseCode()<300){
+    dashboard.swan=swanStatusFromJson(JSON.parse(rr.getContentText()));
+  }else dashboard.swan={};
 }catch(e){dashboard.swan={};}
 
 write('status.json',dashboard);
