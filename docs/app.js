@@ -164,9 +164,13 @@ function tafCard(id,t){
 function statusCard(r){
   return '<div class="card status '+esc(r?.state||'na')+'" onclick="openUrl(\''+esc(r?.sourceUrl||'')+'\')"><div class="name">'+esc(r?.pil||r?.label||'RVF')+'</div><div class="mini">'+esc(r?.rfc||'')+'</div><div class="small">'+esc(r?.issuedAt?fmtZ(r.issuedAt)+' · '+age(r.issuedAt)+' old':r?.note||'No data')+'</div></div>'
 }
+function radarDisplayId(r){
+  const id=String(r?.id||'Radar').toUpperCase();
+  return r?.type==='TDWR'&&/^KT[A-Z0-9]{3}$/.test(id)?id.slice(1):id;
+}
 function radarCard(r){
   const lag=r?.latencySeconds==null?'Latency unavailable':Math.round(r.latencySeconds)+'s latency';
-  return '<div class="card status '+esc(r?.state||'na')+'" onclick="openUrl(\''+esc(r?.liveUrl||r?.sourceUrl||'')+'\')"><div class="name">'+esc(r?.id||'Radar')+'</div><div class="mini">'+esc(r?.status||r?.type||'')+'</div><div class="small">'+esc(lag)+'</div></div>'
+  return '<div class="card status '+esc(r?.state||'na')+'" onclick="openUrl(\''+esc(r?.liveUrl||r?.sourceUrl||'')+'\')"><div class="name">'+esc(radarDisplayId(r))+'</div><div class="mini">'+esc(r?.status||r?.type||'')+'</div><div class="small">'+esc(lag)+'</div></div>'
 }
 function nwrCard(r){
   return '<div class="card status '+esc(r?.state||'na')+'" onclick="openUrl(\''+esc(r?.outageUrl||r?.sourceUrl||'')+'\')"><div class="name">'+esc(r?.id||'NWR')+'</div><div class="mini">'+esc((r?.mhz||'')+(r?.mhz?' MHz · ':'')+(r?.status||''))+'</div><div class="small">'+esc(r?.name||r?.source||'')+'</div></div>'
