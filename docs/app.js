@@ -49,6 +49,7 @@ function render(){
   document.getElementById('content').innerHTML=o?officeHtml(o):'<div class="panel loading">No office data.</div>';
   loadRivers(id);
   refreshVisibleProductsLive(id);
+  refreshVisibleGridLive(id);
   refreshVisibleHazardsLive(id);
 }
 function officeHtml(o){
@@ -126,6 +127,35 @@ function updateProductCardLive(key,p){
   if(a)a.textContent=p.issuedAt?age(p.issuedAt)+' old':'No timestamp';
   if(t)t.textContent=p.issuedAt?fmtZ(p.issuedAt):'—';
 }
+function parseGfePostedUtcBrowser(html,office){
+  const text=String(html||'')
+    .replace(/<script\b[\s\S]*?<\/script>/gi,' ')
+    .replace(/<style\b[\s\S]*?<\/style>/gi,' ')
+    .replace(/<[^>]+>/g,' ')
+    .replace(/&nbsp;/gi,' ')
+    .replace(/&amp;/gi,'&')
+    .replace(/\s+/g,' ')
+    .trim();
+  const m=text.match(new RegExp('(?:^|\\s)'+office+'\\s+(\\d{2})-(\\d{2})-(\\d{4})\\s+(\\d{2}):(\\d{2})\\b','i'));
+  if(!m)return null;
+  const d=new Date(Date.UTC(+m[3],+m[1]-1,+m[2],+m[4],+m[5],0));
+  return isNaN(d)?null:d;
+}
+async function refreshVisibleGridLive(office){
+  try{
+    const r=await fetch('https://forecast.weather.gov/gfestatus.php?site=ALL&t='+Date.now(),{cache:'no-store'});
+    if(!r.ok)return;
+    const d=parseGfePostedUtcBrowser(await r.text(),office);
+    const p=DATA?.offices?.[office]?.products?.GRIDS;
+    if(!d||!p)return;
+    const ms=d.getTime(),current=p.issuedAt?Date.parse(p.issuedAt):0;
+    if(ms<current)return;
+    p.issuedAt=d.toISOString();
+    p.state=productAgeState(p.issuedAt);
+    updateProductCardLive('GRIDS',p);
+  }catch(e){}
+}
+
 function currentOffice(){return mode==='mob'?'MOB':backup}
 
 function tafCard(id,t){
@@ -303,4 +333,5 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 loadData(false);
 setInterval(()=>loadData(false),Number(window.STATUS_BOARD_CONFIG?.REFRESH_MS)||120000);
 setInterval(()=>refreshVisibleProductsLive(currentOffice()),60000);
+setInterval(()=>refreshVisibleGridLive(currentOffice()),60000);
 setInterval(()=>refreshVisibleHazardsLive(currentOffice()),60000);
