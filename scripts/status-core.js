@@ -199,7 +199,7 @@ function getDashboardData(forceRefresh) {
     });
 
     APP.OFFICES[office].radars.forEach(r => {
-      requests.push(req_(`https://api.weather.gov/radar/stations/${encodeURIComponent(r.id)}`, nwsHeaders));
+      requests.push(req_(`https://api.weather.gov/radar/stations/${encodeURIComponent(normalizeRadarId_(r))}`, nwsHeaders));
       meta.push({ kind: 'radar', office, config: r });
     });
   });
@@ -1160,16 +1160,23 @@ function makeRvfStatus_(cfg, json, code, now) {
   };
 }
 
+function normalizeRadarId_(cfg) {
+  let id = String((cfg && cfg.id) || '').toUpperCase().trim();
+  if (cfg && cfg.spg && /^KT[A-Z0-9]{3}$/.test(id)) id = id.slice(1);
+  return id;
+}
+
 // =============================================================================
 // Radar helpers
 // =============================================================================
 
 function makeRadarApiStatus_(cfg, json, code, now) {
+  const radarId = normalizeRadarId_(cfg);
   const liveUrl = cfg.spg ? 'https://www.weather.gov/nl2/SPGView' : 'https://www.weather.gov/nl2/NEXRADView';
-  const apiUrl = `https://api.weather.gov/radar/stations/${encodeURIComponent(cfg.id)}`;
+  const apiUrl = `https://api.weather.gov/radar/stations/${encodeURIComponent(radarId)}`;
   if (!ok_(code) || !json) {
     return {
-      id: cfg.id, type: cfg.type, note: cfg.displayNote || '', state: 'na',
+      id: radarId, type: cfg.type, note: cfg.displayNote || '', state: 'na',
       status: `Radar API unavailable (${code})`, lastDataAt: null, latencySeconds: null,
       source: 'NWS Radar Status API', sourceUrl: apiUrl, liveUrl,
       ftmUrl: `https://forecast.weather.gov/product.php?site=NWS&issuedby=${cfg.ftm}&product=FTM&format=CI&version=1&glossary=0`
@@ -1200,7 +1207,7 @@ function makeRadarApiStatus_(cfg, json, code, now) {
   }
 
   return {
-    id: cfg.id,
+    id: radarId,
     type: cfg.type,
     note: cfg.displayNote || '',
     state,
