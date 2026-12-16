@@ -104,7 +104,41 @@ function refreshRoutineProductsFromPages(board){
     p.source='NWS Product Page';
   });
 }
+function parseGfePostedUtc(html,office){
+  const text=String(html||'')
+    .replace(/<script\b[\s\S]*?<\/script>/gi,' ')
+    .replace(/<style\b[\s\S]*?<\/style>/gi,' ')
+    .replace(/<[^>]+>/g,' ')
+    .replace(/&nbsp;/gi,' ')
+    .replace(/&amp;/gi,'&')
+    .replace(/\s+/g,' ')
+    .trim();
+  const re=new RegExp('(?:^|\\s)'+office+'\\s+(\\d{2})-(\\d{2})-(\\d{4})\\s+(\\d{2}):(\\d{2})\\b','i');
+  const m=text.match(re);
+  if(!m)return null;
+  const d=new Date(Date.UTC(+m[3],+m[1]-1,+m[2],+m[4],+m[5],0));
+  return isNaN(d)?null:d;
+}
+function refreshGridsFromGfeStatus(board){
+  try{
+    const r=runBatch([{url:'https://forecast.weather.gov/gfestatus.php?site=ALL',headers:{'User-Agent':'WFO-MOB-Product-Status-Board/4.4','Accept':'text/html,*/*'}}])[0];
+    if(!r||r.getResponseCode()<200||r.getResponseCode()>=300)return;
+    const html=r.getContentText();
+    for(const office of Object.keys(board.offices||{})){
+      const d=parseGfePostedUtc(html,office);
+      const p=board.offices?.[office]?.products?.GRIDS;
+      if(!d||!p)continue;
+      p.issuedAt=d.toISOString();
+      const h=Math.max(0,(Date.now()-d.getTime())/3600000);
+      p.ageHours=Math.round(h*10)/10;
+      p.state=h>=12?'late':h>=8?'warn':'good';
+      p.source='NWS GFE Status Page · Posted UTC';
+      p.sourceUrl='https://forecast.weather.gov/gfestatus.php?site=ALL';
+    }
+  }catch(e){}
+}
 refreshRoutineProductsFromPages(dashboard);
+refreshGridsFromGfeStatus(dashboard);
 
 function stripHtmlText(s){
   return String(s||'')
