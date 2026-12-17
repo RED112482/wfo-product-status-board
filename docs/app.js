@@ -59,9 +59,13 @@ function officeHtml(o){
   const radars=(o.radars||[]).map(radarCard).join('');
   const nwr=(o.nwr||[]).map(nwrCard).join('');
   const swan=DATA?.swan?.[o.id]||null;
+  const rcmos=DATA?.rcmos?.[o.id]||null;
   const left=
     hazardPanel(o)+
-    section('SWAN Status','CRON 0620Z / 1820Z','<div id="swan-'+esc(o.id)+'">'+swanCard(swan,o.id)+'</div>')+
+    '<div class="status-pair">'+
+      section('NWPS Status','CRON 0620Z / 1820Z','<div id="swan-'+esc(o.id)+'">'+swanCard(swan,o.id)+'</div>')+
+      section('RCMOS','00Z / 12Z guidance','<div id="rcmos-'+esc(o.id)+'">'+rcmosCard(rcmos,o.id)+'</div>')+
+    '</div>'+
     section('Radar Status','NWS radar status / latency','<div class="grid">'+radars+'</div>');
   const right=
     section('Products','Last issuance / update','<div class="grid products">'+products+'</div>')+
@@ -290,6 +294,26 @@ function cleanZuluField(v){
   const m=s.match(/(?:^|\D)(\d{4})(?:Z)?(?:\D|$)/);
   return m?m[1]:s;
 }
+function rcmosCard(r,office){
+  const cfg={
+    MOB:{available:true,plot:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta=MOBA',dir:'https://rcmos.mdl.nws.noaa.gov/downloads/MOB/'},
+    TAE:{available:true,plot:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta=TAEA',dir:'https://rcmos.mdl.nws.noaa.gov/downloads/TAE/'},
+    LIX:{available:false,plot:'',dir:'https://rcmos.mdl.nws.noaa.gov/downloads/LIX/'},
+    KEY:{available:false,plot:'',dir:'https://rcmos.mdl.nws.noaa.gov/downloads/KEY/'}
+  }[office]||{available:false,plot:'',dir:''};
+  if(!cfg.available){
+    return '<div class="card status na rcmos-card"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">No RCMOS guidance configured</div><div class="small">Tile retained for office consistency</div></div>';
+  }
+  const url=(r&&r.plotUrl)||cfg.plot;
+  if(!r||r.authRequired){
+    return '<div class="card status na rcmos-card" onclick="openUrl(\''+esc(url)+'\')"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">Freshness requires NOAA login</div><div class="small">00Z / 12Z guidance · click for plots</div></div>';
+  }
+  const state=r.state||'good';
+  const cycle=r.cycle?String(r.cycle).slice(0,2)+'Z':'—';
+  const updated=r.modifiedLocal||'Update time unavailable';
+  return '<div class="card status '+esc(state)+' rcmos-card" onclick="openUrl(\''+esc(url)+'\')"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">Latest run '+esc(cycle)+'</div><div class="status-time">Updated '+esc(updated)+' local</div>'+(r.fileName?'<div class="small">'+esc(r.fileName)+'</div>':'')+'</div>';
+}
+
 function swanAgeState(s){
   if(!s)return 'na';
   if(s.active)return 'warn';
@@ -301,15 +325,15 @@ function swanAgeState(s){
 }
 function swanCard(s,office){
   const base='https://www.nco.ncep.noaa.gov/status/nwps/';
-  if(!s)return '<div class="card status na swan-card" onclick="openUrl(\''+base+'\')"><div class="name">SWAN · '+esc(office)+'</div><div class="mini">No status data</div><div class="small">CRON 0620Z / 1820Z</div></div>';
+  if(!s)return '<div class="card status na swan-card" onclick="openUrl(\''+base+'\')"><div class="name">NWPS · '+esc(office)+'</div><div class="mini">No status data</div><div class="small">CRON 0620Z / 1820Z</div></div>';
   const state=swanAgeState(s);
-  const icon=s.active?'<span class="swan-pulse" title="SWAN run active"></span>':(s.endAgeMinutes!=null&&s.endAgeMinutes<180?'<span class="swan-check" title="New data returned">✓</span>':'');
+  const icon=s.active?'<span class="swan-pulse" title="NWPS run active"></span>':(s.endAgeMinutes!=null&&s.endAgeMinutes<180?'<span class="swan-check" title="New data returned">✓</span>':'');
   const headline=s.active?'DATA SENT · RUN ACTIVE':(s.endAgeMinutes!=null&&s.endAgeMinutes<180?'NEW DATA RETURNED':'LAST RUN COMPLETE');
   const sent=s.startZ?esc(cleanZuluField(s.startZ))+'Z':'—';
   const returned=s.endZ?esc(cleanZuluField(s.endZ))+'Z':'—';
   const ageText=s.active?(s.jobRunning?'Running: '+esc(s.jobRunning):'Run in progress'):(s.endAgeMinutes!=null?(s.endAgeMinutes<60?s.endAgeMinutes+'m since return':Math.floor(s.endAgeMinutes/60)+'h '+(s.endAgeMinutes%60)+'m since return'):'');
   const runUrl=s.runInfoUrl||base;
-  return '<div class="card status '+esc(state)+' swan-card" onclick="openUrl(\''+esc(runUrl)+'\')"><div class="swan-title"><div class="name">SWAN · '+esc(office)+'</div>'+icon+'</div><div class="mini">'+esc(headline)+'</div><div class="swan-times"><span><b>Last sent</b> '+sent+'</span><span><b>Last returned</b> '+returned+'</span></div>'+(ageText?'<div class="small">'+ageText+'</div>':'')+'<div class="small swan-cron">CRON 0620Z / 1820Z</div></div>';
+  return '<div class="card status '+esc(state)+' swan-card" onclick="openUrl(\''+esc(runUrl)+'\')"><div class="swan-title"><div class="name">NWPS · '+esc(office)+'</div>'+icon+'</div><div class="mini">'+esc(headline)+'</div><div class="swan-times"><span><b>Last sent</b> '+sent+'</span><span><b>Last returned</b> '+returned+'</span></div>'+(ageText?'<div class="small">'+ageText+'</div>':'')+'<div class="small swan-cron">CRON 0620Z / 1820Z</div></div>';
 }
 function loadRivers(id){
   if(riverCache[id]){drawRivers(id,riverCache[id]);return}
