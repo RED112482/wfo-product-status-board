@@ -1,6 +1,6 @@
 {
   "office": "TAE",
-  "generatedAt": "2026-12-17T19:45:11.446Z",
+  "generatedAt": "2026-12-17T19:49:50.117Z",
   "rivers": [
     {
       "id": "NEPF1",
@@ -46,8 +46,8 @@
       "rfc": "SERFC",
       "forecastGroup": "Suwannee",
       "state": "good",
-      "observed": 59.59,
-      "observedTime": "2026-12-17T18:30:00.000Z",
+      "observed": 59.61,
+      "observedTime": "2026-12-17T19:30:00.000Z",
       "observedCategory": "action",
       "forecast": 61.4,
       "forecastTime": null,
