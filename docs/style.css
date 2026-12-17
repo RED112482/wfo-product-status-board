@@ -23,7 +23,3 @@ button,input,select,textarea,table,th,td{font-family:'Poppins',Arial,sans-serif}
 .nwr-wide{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
 @media(min-width:1101px){.nwr-wide{grid-auto-flow:column;grid-auto-columns:minmax(150px,1fr);grid-template-columns:none;overflow-x:auto}}
 
-.status-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.status-pair>.panel{margin-bottom:8px}
-.rcmos-card{min-height:70px}
-@media(max-width:700px){.status-pair{grid-template-columns:1fr}}
