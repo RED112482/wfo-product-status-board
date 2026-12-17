@@ -51,6 +51,7 @@ function render(){
   refreshVisibleProductsLive(id);
   refreshVisibleGridLive(id);
   refreshVisibleHazardsLive(id);
+  refreshRcmosLive(id);
 }
 function officeHtml(o){
   const products=(DATA.productOrder||Object.keys(o.products||{})).filter(k=>!['TAF','NWPS'].includes(k)).map(k=>productCard(o.products?.[k],k)).join('');
@@ -294,24 +295,57 @@ function cleanZuluField(v){
   const m=s.match(/(?:^|\D)(\d{4})(?:Z)?(?:\D|$)/);
   return m?m[1]:s;
 }
+function rcmosConfig(office){
+  return {
+    MOB:{available:true,station:'MOBA'},
+    TAE:{available:true,station:'TAEA'},
+    LIX:{available:false,station:''},
+    KEY:{available:false,station:''}
+  }[office]||{available:false,station:''};
+}
+function parseRcmosUpdatedNote(text){
+  const s=String(text||'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim();
+  const m=s.match(/data below was last updated at\s+(00|12)Z\s+([A-Za-z]+),\s+([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})/i);
+  if(!m)return null;
+  const cycle=m[1]+'Z';
+  const dateText=m[3]+' '+m[4]+', '+m[5];
+  const d=new Date(dateText+' '+m[1]+':00:00 UTC');
+  return {cycle,dateText,updatedAt:isNaN(d)?null:d.toISOString()};
+}
+function rcmosState(r){
+  if(!r||!r.updatedAt)return 'na';
+  const h=(Date.now()-new Date(r.updatedAt).getTime())/3600000;
+  if(!Number.isFinite(h))return 'na';
+  if(h<18)return 'good';
+  if(h<30)return 'warn';
+  return 'late';
+}
 function rcmosCard(r,office){
-  const cfg={
-    MOB:{available:true,plot:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta=MOBA',dir:'https://rcmos.mdl.nws.noaa.gov/downloads/MOB/'},
-    TAE:{available:true,plot:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta=TAEA',dir:'https://rcmos.mdl.nws.noaa.gov/downloads/TAE/'},
-    LIX:{available:false,plot:'',dir:'https://rcmos.mdl.nws.noaa.gov/downloads/LIX/'},
-    KEY:{available:false,plot:'',dir:'https://rcmos.mdl.nws.noaa.gov/downloads/KEY/'}
-  }[office]||{available:false,plot:'',dir:''};
+  const cfg=rcmosConfig(office);
   if(!cfg.available){
-    return '<div class="card status na rcmos-card"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">No RCMOS guidance configured</div><div class="small">Tile retained for office consistency</div></div>';
+    return '<div class="card status na rcmos-card"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">Not configured for this WFO</div></div>';
   }
-  const url=(r&&r.plotUrl)||cfg.plot;
-  if(!r||r.authRequired){
-    return '<div class="card status na rcmos-card" onclick="openUrl(\''+esc(url)+'\')"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">Freshness requires NOAA login</div><div class="small">00Z / 12Z guidance · click for plots</div></div>';
+  const url='https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station;
+  if(!r||!r.updatedAt){
+    return '<div class="card status na rcmos-card" onclick="openUrl(\''+esc(url)+'\')"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">Update time unavailable</div><div class="small">00Z / 12Z guidance · click for plots</div></div>';
   }
-  const state=r.state||'good';
-  const cycle=r.cycle?String(r.cycle).slice(0,2)+'Z':'—';
-  const updated=r.modifiedLocal||'Update time unavailable';
-  return '<div class="card status '+esc(state)+' rcmos-card" onclick="openUrl(\''+esc(url)+'\')"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">Latest run '+esc(cycle)+'</div><div class="status-time">Updated '+esc(updated)+' local</div>'+(r.fileName?'<div class="small">'+esc(r.fileName)+'</div>':'')+'</div>';
+  const state=rcmosState(r);
+  return '<div class="card status '+esc(state)+' rcmos-card" onclick="openUrl(\''+esc(url)+'\')"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">Latest '+esc(r.cycle||'—')+' run</div><div class="status-time">Updated '+esc(r.dateText||fmtZ(r.updatedAt))+'</div><div class="small">'+esc(age(r.updatedAt))+' old</div></div>';
+}
+async function refreshRcmosLive(office){
+  const cfg=rcmosConfig(office);
+  if(!cfg.available)return;
+  const url='https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station;
+  try{
+    const r=await fetch(url+'&t='+Date.now(),{cache:'no-store',credentials:'include'});
+    if(!r.ok)return;
+    const parsed=parseRcmosUpdatedNote(await r.text());
+    if(!parsed)return;
+    if(!DATA.rcmos)DATA.rcmos={};
+    DATA.rcmos[office]={office,...parsed,plotUrl:url};
+    const el=document.getElementById('rcmos-'+office);
+    if(el)el.innerHTML=rcmosCard(DATA.rcmos[office],office);
+  }catch(e){}
 }
 
 function swanAgeState(s){
@@ -363,3 +397,4 @@ setInterval(()=>loadData(false),Number(window.STATUS_BOARD_CONFIG?.REFRESH_MS)||
 setInterval(()=>refreshVisibleProductsLive(currentOffice()),60000);
 setInterval(()=>refreshVisibleGridLive(currentOffice()),60000);
 setInterval(()=>refreshVisibleHazardsLive(currentOffice()),60000);
+setInterval(()=>refreshRcmosLive(currentOffice()),60000);
