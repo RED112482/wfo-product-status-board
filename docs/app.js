@@ -51,7 +51,6 @@ function render(){
   refreshVisibleProductsLive(id);
   refreshVisibleGridLive(id);
   refreshVisibleHazardsLive(id);
-  refreshRcmosLive(id);
 }
 function officeHtml(o){
   const products=(DATA.productOrder||Object.keys(o.products||{})).filter(k=>!['TAF','NWPS'].includes(k)).map(k=>productCard(o.products?.[k],k)).join('');
@@ -60,13 +59,9 @@ function officeHtml(o){
   const radars=(o.radars||[]).map(radarCard).join('');
   const nwr=(o.nwr||[]).map(nwrCard).join('');
   const swan=DATA?.swan?.[o.id]||null;
-  const rcmos=DATA?.rcmos?.[o.id]||null;
   const left=
     hazardPanel(o)+
-    '<div class="status-pair">'+
-      section('NWPS Status','CRON 0620Z / 1820Z','<div id="swan-'+esc(o.id)+'">'+swanCard(swan,o.id)+'</div>')+
-      section('RCMOS','00Z / 12Z guidance','<div id="rcmos-'+esc(o.id)+'">'+rcmosCard(rcmos,o.id)+'</div>')+
-    '</div>'+
+    section('NWPS Status','CRON 0620Z / 1820Z','<div id="swan-'+esc(o.id)+'">'+swanCard(swan,o.id)+'</div>')+
     section('Radar Status','NWS radar status / latency','<div class="grid">'+radars+'</div>');
   const right=
     section('Products','Last issuance / update','<div class="grid products">'+products+'</div>')+
@@ -295,59 +290,6 @@ function cleanZuluField(v){
   const m=s.match(/(?:^|\D)(\d{4})(?:Z)?(?:\D|$)/);
   return m?m[1]:s;
 }
-function rcmosConfig(office){
-  return {
-    MOB:{available:true,station:'MOBA'},
-    TAE:{available:true,station:'TAEA'},
-    LIX:{available:false,station:''},
-    KEY:{available:false,station:''}
-  }[office]||{available:false,station:''};
-}
-function parseRcmosUpdatedNote(text){
-  const s=String(text||'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim();
-  const m=s.match(/data below was last updated at\s+(00|12)Z\s+([A-Za-z]+),\s+([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})/i);
-  if(!m)return null;
-  const cycle=m[1]+'Z';
-  const dateText=m[3]+' '+m[4]+', '+m[5];
-  const d=new Date(dateText+' '+m[1]+':00:00 UTC');
-  return {cycle,dateText,updatedAt:isNaN(d)?null:d.toISOString()};
-}
-function rcmosState(r){
-  if(!r||!r.updatedAt)return 'na';
-  const h=(Date.now()-new Date(r.updatedAt).getTime())/3600000;
-  if(!Number.isFinite(h))return 'na';
-  if(h<18)return 'good';
-  if(h<30)return 'warn';
-  return 'late';
-}
-function rcmosCard(r,office){
-  const cfg=rcmosConfig(office);
-  if(!cfg.available){
-    return '<div class="card status na rcmos-card"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">Not configured for this WFO</div></div>';
-  }
-  const url='https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station;
-  if(!r||!r.updatedAt){
-    return '<div class="card status na rcmos-card" onclick="openUrl(\''+esc(url)+'\')"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">Update time unavailable</div><div class="small">00Z / 12Z guidance · click for plots</div></div>';
-  }
-  const state=rcmosState(r);
-  return '<div class="card status '+esc(state)+' rcmos-card" onclick="openUrl(\''+esc(url)+'\')"><div class="name">RCMOS · '+esc(office)+'</div><div class="mini">Latest '+esc(r.cycle||'—')+' run</div><div class="status-time">Updated '+esc(r.dateText||fmtZ(r.updatedAt))+'</div><div class="small">'+esc(age(r.updatedAt))+' old</div></div>';
-}
-async function refreshRcmosLive(office){
-  const cfg=rcmosConfig(office);
-  if(!cfg.available)return;
-  const url='https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station;
-  try{
-    const r=await fetch(url+'&t='+Date.now(),{cache:'no-store',credentials:'include'});
-    if(!r.ok)return;
-    const parsed=parseRcmosUpdatedNote(await r.text());
-    if(!parsed)return;
-    if(!DATA.rcmos)DATA.rcmos={};
-    DATA.rcmos[office]={office,...parsed,plotUrl:url};
-    const el=document.getElementById('rcmos-'+office);
-    if(el)el.innerHTML=rcmosCard(DATA.rcmos[office],office);
-  }catch(e){}
-}
-
 function swanAgeState(s){
   if(!s)return 'na';
   if(s.active)return 'warn';
@@ -397,4 +339,3 @@ setInterval(()=>loadData(false),Number(window.STATUS_BOARD_CONFIG?.REFRESH_MS)||
 setInterval(()=>refreshVisibleProductsLive(currentOffice()),60000);
 setInterval(()=>refreshVisibleGridLive(currentOffice()),60000);
 setInterval(()=>refreshVisibleHazardsLive(currentOffice()),60000);
-setInterval(()=>refreshRcmosLive(currentOffice()),60000);
