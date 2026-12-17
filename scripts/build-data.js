@@ -283,48 +283,6 @@ try{
   }else dashboard.swan={};
 }catch(e){dashboard.swan={};}
 
-function rcmosConfig(){
-  return {
-    MOB:{available:true,station:'MOBA'},
-    TAE:{available:true,station:'TAEA'},
-    LIX:{available:false,station:''},
-    KEY:{available:false,station:''}
-  };
-}
-function parseRcmosUpdatedNoteServer(html,office,station){
-  const text=String(html||'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim();
-  const m=text.match(/data below was last updated at\s+(00|12)Z\s+([A-Za-z]+),\s+([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})/i);
-  if(!m)return {office,available:true,state:'na',plotUrl:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+station};
-  const cycle=m[1]+'Z', dateText=m[3]+' '+m[4]+', '+m[5];
-  const d=new Date(dateText+' '+m[1]+':00:00 UTC');
-  const updatedAt=isNaN(d)?null:d.toISOString();
-  let state='na';
-  if(updatedAt){
-    const h=Math.max(0,(Date.now()-d.getTime())/3600000);
-    state=h<18?'good':h<30?'warn':'late';
-  }
-  return {office,available:true,state,cycle,dateText,updatedAt,plotUrl:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+station};
-}
-function fetchRcmosStatus(){
-  const cfgs=rcmosConfig(),out={},reqs=[],meta=[];
-  for(const [office,cfg] of Object.entries(cfgs)){
-    if(!cfg.available){out[office]={office,available:false,state:'na'};continue;}
-    reqs.push({url:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station,headers:{'User-Agent':'WFO-MOB-Product-Status-Board/4.6','Accept':'text/html,*/*'}});
-    meta.push({office,cfg});
-  }
-  const resps=runBatch(reqs);
-  resps.forEach((r,i)=>{
-    const {office,cfg}=meta[i];
-    if(!r||r.getResponseCode()<200||r.getResponseCode()>=300){
-      out[office]={office,available:true,state:'na',plotUrl:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station};
-      return;
-    }
-    out[office]=parseRcmosUpdatedNoteServer(r.getContentText(),office,cfg.station);
-  });
-  return out;
-}
-dashboard.rcmos=fetchRcmosStatus();
-
 write('status.json',dashboard);
 for(const office of ['MOB','LIX','TAE','KEY']){
   try{write('rivers-'+office+'.json',context.getRiverData(office,true))}
