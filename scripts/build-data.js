@@ -285,44 +285,42 @@ try{
 
 function rcmosConfig(){
   return {
-    MOB:{available:true,station:'MOBA',tz:'America/Chicago'},
-    TAE:{available:true,station:'TAEA',tz:'America/New_York'},
-    LIX:{available:false,station:'',tz:'America/Chicago'},
-    KEY:{available:false,station:'',tz:'America/New_York'}
+    MOB:{available:true,station:'MOBA'},
+    TAE:{available:true,station:'TAEA'},
+    LIX:{available:false,station:''},
+    KEY:{available:false,station:''}
   };
 }
-function parseRcmosListing(html,office,cfg){
-  const text=String(html||'');
-  if(/Access rights validated|sso\.noaa\.gov|saml2Request/i.test(text)){
-    return {office,available:true,authRequired:true,state:'na',plotUrl:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station,directoryUrl:'https://rcmos.mdl.nws.noaa.gov/downloads/'+office+'/'};
+function parseRcmosUpdatedNoteServer(html,office,station){
+  const text=String(html||'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/gi,' ').replace(/\s+/g,' ').trim();
+  const m=text.match(/data below was last updated at\s+(00|12)Z\s+([A-Za-z]+),\s+([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})/i);
+  if(!m)return {office,available:true,state:'na',plotUrl:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+station};
+  const cycle=m[1]+'Z', dateText=m[3]+' '+m[4]+', '+m[5];
+  const d=new Date(dateText+' '+m[1]+':00:00 UTC');
+  const updatedAt=isNaN(d)?null:d.toISOString();
+  let state='na';
+  if(updatedAt){
+    const h=Math.max(0,(Date.now()-d.getTime())/3600000);
+    state=h<18?'good':h<30?'warn':'late';
   }
-  const re=new RegExp('('+office.toLowerCase()+'5pts_mos_ripprob_risk\\.(\\d{8})_(0000|1200))[^\\n\\r]*?(\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2})','ig');
-  let m,best=null;
-  while((m=re.exec(text))){
-    const cycleMs=Date.parse(m[2].slice(0,4)+'-'+m[2].slice(4,6)+'-'+m[2].slice(6,8)+'T'+m[3].slice(0,2)+':00:00Z');
-    if(!best||cycleMs>best.cycleMs)best={fileName:m[1],date:m[2],cycle:m[3],modifiedLocal:m[4],cycleMs};
-  }
-  if(!best)return {office,available:true,authRequired:false,state:'na',plotUrl:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station,directoryUrl:'https://rcmos.mdl.nws.noaa.gov/downloads/'+office+'/'};
-  const ageHours=Math.max(0,(Date.now()-best.cycleMs)/3600000);
-  const state=ageHours<18?'good':ageHours<30?'warn':'late';
-  return {office,available:true,authRequired:false,state,cycle:best.cycle,runDate:best.date,modifiedLocal:best.modifiedLocal,fileName:best.fileName,plotUrl:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station,directoryUrl:'https://rcmos.mdl.nws.noaa.gov/downloads/'+office+'/'};
+  return {office,available:true,state,cycle,dateText,updatedAt,plotUrl:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+station};
 }
 function fetchRcmosStatus(){
   const cfgs=rcmosConfig(),out={},reqs=[],meta=[];
   for(const [office,cfg] of Object.entries(cfgs)){
     if(!cfg.available){out[office]={office,available:false,state:'na'};continue;}
-    reqs.push({url:'https://rcmos.mdl.nws.noaa.gov/downloads/'+office+'/',headers:{'User-Agent':'WFO-MOB-Product-Status-Board/4.5','Accept':'text/html,*/*'}});
+    reqs.push({url:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station,headers:{'User-Agent':'WFO-MOB-Product-Status-Board/4.6','Accept':'text/html,*/*'}});
     meta.push({office,cfg});
   }
-  if(reqs.length){
-    const resps=runBatch(reqs);
-    resps.forEach((r,i)=>{
-      const {office,cfg}=meta[i];
-      if(!r||r.getResponseCode()<200||r.getResponseCode()>=300){
-        out[office]={office,available:true,state:'na',authRequired:false,plotUrl:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station,directoryUrl:'https://rcmos.mdl.nws.noaa.gov/downloads/'+office+'/'};
-      }else out[office]=parseRcmosListing(r.getContentText(),office,cfg);
-    });
-  }
+  const resps=runBatch(reqs);
+  resps.forEach((r,i)=>{
+    const {office,cfg}=meta[i];
+    if(!r||r.getResponseCode()<200||r.getResponseCode()>=300){
+      out[office]={office,available:true,state:'na',plotUrl:'https://rcmos.mdl.nws.noaa.gov/rcmosplots.php?&sta='+cfg.station};
+      return;
+    }
+    out[office]=parseRcmosUpdatedNoteServer(r.getContentText(),office,cfg.station);
+  });
   return out;
 }
 dashboard.rcmos=fetchRcmosStatus();
