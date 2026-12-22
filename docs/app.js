@@ -225,29 +225,31 @@ function liveHazardFromFeature(feature,office){
     sourceUrl:'https://forecast.weather.gov/product.php?site=NWS&issuedby='+office+'&product='+pil+'&format=CI&version=1&glossary=0'
   };
 }
+function hazardIdentity(h){
+  const v=String(h?.vtec||'');
+  const m=v.match(/\.([A-Z]{2})\.([WAYS])\.(\d{4})\./i);
+  if(m)return [h.product||'',m[1].toUpperCase(),m[2].toUpperCase(),m[3]].join('|');
+  return [h.product||'',String(h.event||'').toUpperCase(),h.endsAt||''].join('|');
+}
+function mergeHazardRecord(old,h){
+  if(!old)return {...h};
+  const oldT=old.updatedAt?Date.parse(old.updatedAt):0;
+  const newT=h.updatedAt?Date.parse(h.updatedAt):0;
+  const base=newT>=oldT?{...h}:{...old};
+  const ex=[old.expiresAt,h.expiresAt].filter(Boolean).map(x=>Date.parse(x)).filter(Number.isFinite);
+  const en=[old.endsAt,h.endsAt].filter(Boolean).map(x=>Date.parse(x)).filter(Number.isFinite);
+  if(ex.length)base.expiresAt=new Date(Math.min(...ex)).toISOString();
+  if(en.length)base.endsAt=new Date(Math.max(...en)).toISOString();
+  base.areaDesc=[...new Set([old.areaDesc,h.areaDesc].filter(Boolean).flatMap(x=>String(x).split(/;\s*/)).map(x=>x.trim()).filter(Boolean))].join('; ');
+  return base;
+}
 function mergeLiveHazards(features,office){
-  const found=[];
+  const grouped=new Map();
   for(const f of features||[]){
     const h=liveHazardFromFeature(f,office);
-    if(h)found.push(h);
-  }
-  const grouped=new Map();
-  for(const h of found){
-    let key;
-    if(h.product==='CFW') key='CFW';
-    else{
-      const track=(h.vtec.match(/\.([A-Z]{2})\.([WAYS])\.(\d{4})\./i)||[]).slice(1).join('.');
-      key=[h.product,track||h.event,h.endsAt||'',h.areaDesc||''].join('|');
-    }
-    const old=grouped.get(key);
-    if(!old||new Date(h.updatedAt||0)>new Date(old.updatedAt||0)) grouped.set(key,h);
-    else if(old&&h.product==='CFW'){
-      const ex=[old.expiresAt,h.expiresAt].filter(Boolean).sort((a,b)=>new Date(a)-new Date(b));
-      if(ex.length)old.expiresAt=ex[0];
-      const en=[old.endsAt,h.endsAt].filter(Boolean).sort((a,b)=>new Date(b)-new Date(a));
-      if(en.length)old.endsAt=en[0];
-      if(h.areaDesc&&!old.areaDesc.includes(h.areaDesc))old.areaDesc=[old.areaDesc,h.areaDesc].filter(Boolean).join('; ');
-    }
+    if(!h)continue;
+    const key=hazardIdentity(h);
+    grouped.set(key,mergeHazardRecord(grouped.get(key),h));
   }
   return [...grouped.values()].sort((a,b)=>new Date(a.expiresAt||0)-new Date(b.expiresAt||0));
 }
