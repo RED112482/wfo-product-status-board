@@ -231,6 +231,40 @@ function supplementHazardsFromProductPages(board){
   }
 }
 supplementHazardsFromProductPages(dashboard);
+function hazardIdentityFinal(h){
+  const v=String(h?.vtec||'');
+  const m=v.match(/\.([A-Z]{2})\.([WAYS])\.(\d{4})\./i);
+  if(m)return [h.product||'',m[1].toUpperCase(),m[2].toUpperCase(),m[3]].join('|');
+  return [h.product||'',String(h.event||'').toUpperCase(),h.endsAt||''].join('|');
+}
+function mergeHazardFinal(old,h){
+  if(!old)return Object.assign({},h);
+  const oldT=old.updatedAt?Date.parse(old.updatedAt):0;
+  const newT=h.updatedAt?Date.parse(h.updatedAt):0;
+  const base=newT>=oldT?Object.assign({},h):Object.assign({},old);
+  const ex=[old.expiresAt,h.expiresAt].filter(Boolean).map(Date.parse).filter(Number.isFinite);
+  const en=[old.endsAt,h.endsAt].filter(Boolean).map(Date.parse).filter(Number.isFinite);
+  if(ex.length)base.expiresAt=new Date(Math.min.apply(null,ex)).toISOString();
+  if(en.length)base.endsAt=new Date(Math.max.apply(null,en)).toISOString();
+  const areas=[old.areaDesc,h.areaDesc].filter(Boolean)
+    .join('; ').split(/;\s*/).map(x=>x.trim()).filter(Boolean);
+  base.areaDesc=Array.from(new Set(areas)).join('; ');
+  return base;
+}
+function dedupeLongFusedHazards(board){
+  for(const office of Object.keys(board.offices||{})){
+    const arr=Array.isArray(board.offices[office].hazards)?board.offices[office].hazards:[];
+    const grouped=new Map();
+    for(const h of arr){
+      if(!h)continue;
+      const key=hazardIdentityFinal(h);
+      grouped.set(key,mergeHazardFinal(grouped.get(key),h));
+    }
+    board.offices[office].hazards=[...grouped.values()].sort((a,b)=>new Date(b.updatedAt||0)-new Date(a.updatedAt||0));
+  }
+}
+
+dedupeLongFusedHazards(dashboard);
 
 function recentZuluDate(hhmm, now=new Date()){
   if(!/^\d{4}$/.test(String(hhmm||'')))return null;
