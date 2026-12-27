@@ -266,56 +266,52 @@ function dedupeLongFusedHazards(board){
 
 dedupeLongFusedHazards(dashboard);
 
-function recentZuluDate(hhmm, now=new Date()){
-  if(!/^\d{4}$/.test(String(hhmm||'')))return null;
-  const h=+String(hhmm).slice(0,2),m=+String(hhmm).slice(2);
-  const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate(),h,m,0));
-  if(d.getTime()>now.getTime()+15*60000)d.setUTCDate(d.getUTCDate()-1);
-  return d;
-}
 function cleanNcoField(v){
-  return String(v??'')
-    .replace(/<br\s*\/?>/gi,' ')
-    .replace(/<[^>]+>/g,'')
-    .replace(/&nbsp;/gi,' ')
-    .replace(/&amp;/gi,'&')
-    .replace(/&lt;/gi,'<')
-    .replace(/&gt;/gi,'>')
-    .replace(/&quot;/gi,'"')
-    .replace(/&#39;/gi,"'")
-    .replace(/\s+/g,' ')
-    .trim();
+  return String(v??'').replace(/<[^>]*>/g,'').replace(/&nbsp;|&#160;/gi,' ').replace(/\s+/g,' ').trim();
 }
 function cleanNcoZulu(v){
-  const s=cleanNcoField(v);
-  const m=s.match(/(?:^|\D)(\d{4})(?:Z)?(?:\D|$)/);
-  return m?m[1]:s;
+  const m=cleanNcoField(v).match(/^([01]?\d|2[0-3]):?([0-5]\d)Z?$/i);
+  return m?m[1].padStart(2,'0')+m[2]:'';
 }
-function swanStatusFromJson(rows){
-  const out={}, now=new Date();
-  for(const row of (Array.isArray(rows)?rows:[])){
-    const office=String(row?.wfo||'').toUpperCase();
+function recentZuluDate(hhmm,now){
+  if(!hhmm)return null;
+  const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate(),+hhmm.slice(0,2),+hhmm.slice(2)));
+  if(d>now)d.setUTCDate(d.getUTCDate()-1);
+  return d;
+}
+function swanStatusFromJson(raw,previous={},now=new Date()){
+  const rows=Array.isArray(raw)?raw:(raw?.data||raw?.rows||raw?.status||[]);
+  if(!Array.isArray(rows))throw Error('Unexpected NWPS feed structure');
+  const out={};
+  for(const row of rows){
+    const office=cleanNcoField(row?.wfo).toUpperCase();
     if(!['MOB','LIX','TAE','KEY'].includes(office))continue;
-    const startZ=cleanNcoZulu(row?.tstart||''), endZ=cleanNcoZulu(row?.tstop||''), status=cleanNcoField(row?.stat||'').toUpperCase(), jobRunning=cleanNcoField(row?.job||'');
-    const active=status==='ACTIVE'||(!endZ&&!!startZ);
-    const end=recentZuluDate(endZ,now), endAge=end?Math.max(0,Math.round((now-end)/60000)):null;
-    const y=now.getUTCFullYear(),mo=String(now.getUTCMonth()+1).padStart(2,'0'),da=String(now.getUTCDate()).padStart(2,'0');
-    out[office]={
-      office,startZ,endZ,status,jobRunning,active,
-      newDataReturned:!active&&endAge!=null&&endAge<180,
-      endAgeMinutes:endAge,
-      sourceUrl:'https://www.nco.ncep.noaa.gov/status/nwps/',
-      runInfoUrl:'https://www.nco.ncep.noaa.gov/pmb/spa/nwps/warnings/Warn_Forecaster_'+office+'.'+y+mo+da+'.txt'
-    };
+    const startZ=cleanNcoZulu(row.tstart),endZ=cleanNcoZulu(row.tstop),status=cleanNcoField(row.stat).toUpperCase();
+    const active=status==='ACTIVE',old=previous[office]||{};
+    if(!startZ&&!endZ)continue;
+    let end=recentZuluDate(endZ,now);
+    if(active){end=old.endAt?new Date(old.endAt):null;}
+    else if(endZ===old.endZ&&startZ===old.startZ&&old.endAt&&!old.active)end=new Date(old.endAt);
+    const start=recentZuluDate(startZ,active?now:(end||now));
+    out[office]={office,startZ,endZ:active?(old.endZ||''):endZ,status,active,jobRunning:cleanNcoField(row.job),startAt:start?.toISOString()||null,endAt:end?.toISOString()||null,checkedAt:now.toISOString(),stale:false,sourceUrl:'https://www.nco.ncep.noaa.gov/status/nwps/'};
   }
   return out;
 }
-try{
-  const rr=runBatch([{url:'https://www.nco.ncep.noaa.gov/pmb/spa/nwps/status_file.txt',headers:{'User-Agent':'WFO-MOB-Product-Status-Board/4.3','Accept':'application/json,text/plain,*/*'}}])[0];
-  if(rr&&rr.getResponseCode()>=200&&rr.getResponseCode()<300){
-    dashboard.swan=swanStatusFromJson(JSON.parse(rr.getContentText()));
-  }else dashboard.swan={};
-}catch(e){dashboard.swan={};}
+let previousSwan={};
+try{previousSwan=JSON.parse(fs.readFileSync(path.join(dataDir,'status.json'),'utf8')).swan||{}}catch(e){}
+dashboard.swan=Object.fromEntries(Object.entries(previousSwan).map(([k,v])=>[k,{...v,stale:true}]));
+const nwpsUrl='https://www.nco.ncep.noaa.gov/pmb/spa/nwps/status_file.txt';
+for(let attempt=0;attempt<2;attempt++){
+  try{
+    const rr=runBatch([{url:nwpsUrl+(attempt?'?t='+Date.now():''),headers:{'User-Agent':'Mozilla/5.0','Accept':'application/json,text/plain,*/*','Referer':'https://www.nco.ncep.noaa.gov/status/nwps/','Cache-Control':'no-cache'}}])[0];
+    if(!rr||rr.getResponseCode()!==200)throw Error('HTTP '+rr?.getResponseCode());
+    const parsed=swanStatusFromJson(JSON.parse(rr.getContentText().replace(/^\uFEFF/,'')),previousSwan);
+    if(!Object.keys(parsed).length)throw Error('No recognized WFO rows');
+    Object.assign(dashboard.swan,parsed);
+    console.log('NWPS updated:',Object.keys(parsed).join(', '));
+    if(['MOB','LIX','TAE','KEY'].every(k=>parsed[k]))break;
+  }catch(e){console.warn('NWPS refresh failed:',e.message);}
+}
 
 write('status.json',dashboard);
 for(const office of ['MOB','LIX','TAE','KEY']){
