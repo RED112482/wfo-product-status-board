@@ -295,7 +295,7 @@ function cleanZuluField(v){
 function swanAgeState(s){
   if(!s)return 'na';
   if(s.active)return 'warn';
-  const mins=s.endAgeMinutes;
+  const mins=s.endAt?Math.max(0,Math.floor((Date.now()-Date.parse(s.endAt))/60000)):s.endAgeMinutes;
   if(mins==null)return 'na';
   if(mins<480)return 'good';
   if(mins<720)return 'warn';
@@ -303,14 +303,16 @@ function swanAgeState(s){
 }
 function swanCard(s,office){
   const base='https://www.nco.ncep.noaa.gov/status/nwps/';
-  if(!s)return '<div class="card status na swan-card" onclick="openUrl(\''+base+'\')"><div class="name">NWPS · '+esc(office)+'</div><div class="mini">No status data</div><div class="small">CRON 0620Z / 1820Z</div></div>';
-  const state=swanAgeState(s);
-  const icon=s.active?'<span class="swan-pulse" title="NWPS run active"></span>':(s.endAgeMinutes!=null&&s.endAgeMinutes<180?'<span class="swan-check" title="New data returned">✓</span>':'');
-  const headline=s.active?'DATA SENT · RUN ACTIVE':(s.endAgeMinutes!=null&&s.endAgeMinutes<180?'NEW DATA RETURNED':'LAST RUN COMPLETE');
+  if(!s)return '<div class="card status na swan-card" onclick="openUrl(\''+base+'\')"><div class="name">NWPS · '+esc(office)+'</div><div class="mini">Feed unavailable · open NCO status</div><div class="small">CRON 0620Z / 1820Z</div></div>';
+  s={...s,endAgeMinutes:s.endAt?Math.max(0,Math.floor((Date.now()-Date.parse(s.endAt))/60000)):s.endAgeMinutes};
+  const stale=s.stale||(s.checkedAt&&Date.now()-Date.parse(s.checkedAt)>15*60000);
+  const state=stale?'na':swanAgeState(s);
+  const icon=stale?'':s.active?'<span class="swan-pulse" title="NWPS run active"></span>':(s.endAgeMinutes!=null&&s.endAgeMinutes<180?'<span class="swan-check" title="New data returned">✓</span>':'');
+  const headline=stale?'LAST KNOWN STATUS · FEED STALE':s.active?'DATA SENT · RUN ACTIVE':(s.endAgeMinutes!=null&&s.endAgeMinutes<180?'NEW DATA RETURNED':'LAST RUN COMPLETE');
   const sent=s.startZ?esc(cleanZuluField(s.startZ))+'Z':'—';
   const returned=s.endZ?esc(cleanZuluField(s.endZ))+'Z':'—';
   const ageText=s.active?(s.jobRunning?'Running: '+esc(s.jobRunning):'Run in progress'):(s.endAgeMinutes!=null?(s.endAgeMinutes<60?s.endAgeMinutes+'m since return':Math.floor(s.endAgeMinutes/60)+'h '+(s.endAgeMinutes%60)+'m since return'):'');
-  const runUrl=s.runInfoUrl||base;
+  const runUrl=base;
   return '<div class="card status '+esc(state)+' swan-card" onclick="openUrl(\''+esc(runUrl)+'\')"><div class="swan-title"><div class="name">NWPS · '+esc(office)+'</div>'+icon+'</div><div class="mini">'+esc(headline)+'</div><div class="swan-times"><span><b>Last sent</b> '+sent+'</span><span><b>Last returned</b> '+returned+'</span></div>'+(ageText?'<div class="small">'+ageText+'</div>':'')+'<div class="small swan-cron">CRON 0620Z / 1820Z</div></div>';
 }
 function loadRivers(id){
